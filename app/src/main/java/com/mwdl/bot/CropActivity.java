@@ -1,0 +1,61 @@
+package com.mwdl.bot;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+
+public class CropActivity extends Activity {
+    private Bitmap bitmap;
+    private CropView view;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setContentView(R.layout.activity_crop);
+        File cap = new File(getFilesDir(), "cap.png");
+        bitmap = BitmapFactory.decodeFile(cap.getAbsolutePath());
+        view = (CropView) findViewById(R.id.cropView);
+        view.setBitmap(bitmap);
+        Button save = (Button) findViewById(R.id.save);
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveCrop();
+            }
+        });
+    }
+
+    private void saveCrop() {
+        if (bitmap == null) {
+            Toast.makeText(this, "没有截图，请先抓图", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String name = getIntent().getStringExtra("name");
+        if (name == null || name.length() == 0) name = "tpl";
+        name = name.replaceAll("[^a-zA-Z0-9_]", "_");
+        int[] r = view.cropRect();
+        if (r[2] - r[0] < 8 || r[3] - r[1] < 8) {
+            Toast.makeText(this, "框太小，请拖选按钮区域", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Bitmap crop = Bitmap.createBitmap(bitmap, r[0], r[1], r[2] - r[0], r[3] - r[1]);
+            File dir = new File(getFilesDir(), "templates");
+            if (!dir.exists()) dir.mkdirs();
+            FileOutputStream os = new FileOutputStream(new File(dir, name + ".png"));
+            crop.compress(Bitmap.CompressFormat.PNG, 100, os);
+            os.close();
+            Toast.makeText(this, "已保存 " + name + ".png", Toast.LENGTH_SHORT).show();
+            finish();
+        } catch (Exception e) {
+            Toast.makeText(this, "保存失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+}
