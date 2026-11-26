@@ -32,6 +32,26 @@ public class CropActivity extends Activity {
         });
     }
 
+    /** 采样计算灰度方差，用于判断模板是否含足够图案信息。 */
+    private static double grayVariance(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int step = Math.max(1, (int) Math.sqrt((double) (w * h) / 4000));
+        long sum = 0, sumSq = 0;
+        int cnt = 0;
+        for (int y = 0; y < h; y += step) {
+            for (int x = 0; x < w; x += step) {
+                int c = b.getPixel(x, y);
+                int g = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
+                sum += g;
+                sumSq += (long) g * g;
+                cnt++;
+            }
+        }
+        if (cnt == 0) return 0;
+        double mean = sum / (double) cnt;
+        return sumSq / (double) cnt - mean * mean;
+    }
+
     private void saveCrop() {
         if (bitmap == null) {
             Toast.makeText(this, "没有截图，请先抓图", Toast.LENGTH_SHORT).show();
@@ -47,6 +67,12 @@ public class CropActivity extends Activity {
         }
         try {
             Bitmap crop = Bitmap.createBitmap(bitmap, r[0], r[1], r[2] - r[0], r[3] - r[1]);
+            // 纯色/空白区域没有匹配价值，且会让模板匹配分母趋零而误判，拒绝保存。
+            double var = grayVariance(crop);
+            if (var < 16) {
+                Toast.makeText(this, "框内几乎是纯色，请只框按钮本体（带文字/图案）", Toast.LENGTH_LONG).show();
+                return;
+            }
             File dir = new File(getFilesDir(), "templates");
             if (!dir.exists()) dir.mkdirs();
             FileOutputStream os = new FileOutputStream(new File(dir, name + ".png"));

@@ -111,8 +111,10 @@ public class BotEngine implements Runnable {
                     rs += v;
                     rq += (long) v * v;
                     int k = (y + 1) * W + (x + 1);
-                    s1[k] = s1[k - 1] + rs;
-                    s2[k] = s2[k - 1] + rq;
+                    // 标准积分图：累加“上一行同一列”，不是“同一行前一列”。
+                    // 写成 k-1 会把行前缀反复叠加，导致方差/协方差失真、NCC 远超 1。
+                    s1[k] = s1[k - W] + rs;
+                    s2[k] = s2[k - W] + rq;
                 }
             }
         }
@@ -139,7 +141,8 @@ public class BotEngine implements Runnable {
             }
             double mt = ts / (double) n;
             double vt = tq / (double) n - mt * mt;
-            if (vt < 4) return null;
+            // 纯色/近纯色模板方差过小会让 NCC 分母趋零、分数虚高，直接拒绝。
+            if (vt < 16) return null;
 
             double best = -2;
             int bx = -1, by = -1;
@@ -161,6 +164,8 @@ public class BotEngine implements Runnable {
                     }
                     double cov = st / (double) n - ms * mt;
                     double ncc = cov / Math.sqrt(vs * vt);
+                    // 保险钳制：NCC 理论范围 [-1,1]，越界说明数值异常，不参与比较。
+                    if (ncc < -1 || ncc > 1 || Double.isNaN(ncc)) continue;
                     if (ncc > best) {
                         best = ncc;
                         bx = x;
