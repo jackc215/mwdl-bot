@@ -73,7 +73,7 @@ public class BotService extends Service {
         }
         return b.setContentTitle("迷雾挂机运行中")
                 .setContentText("切到游戏即可刷图，回此应用点停止")
-                .setSmallIcon(android.R.drawable.ic_menu_play_clip)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
