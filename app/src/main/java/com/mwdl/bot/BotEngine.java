@@ -46,14 +46,14 @@ public class BotEngine implements Runnable {
     }
 
     private final Rule[] rules = {
-            new Rule("弹窗确认", "dlg_ok", new double[]{0.10, 0.25, 0.90, 0.85}, 0.80, "tap", null, false, 1.2),
-            new Rule("结算-再次挑战", "btn_again", new double[]{0.20, 0.55, 0.90, 0.98}, 0.82, "tap", null, true, 2.0),
-            new Rule("结算-领取", "btn_claim", new double[]{0.20, 0.55, 0.90, 0.98}, 0.82, "tap", null, false, 1.5),
-            new Rule("通关结算", "win", new double[]{0.10, 0.10, 0.90, 0.60}, 0.82, "point", new double[]{0.50, 0.80}, true, 1.5),
-            new Rule("失败结算", "fail", new double[]{0.10, 0.10, 0.90, 0.60}, 0.82, "point", new double[]{0.50, 0.82}, true, 1.5),
-            new Rule("主城-进入秘境", "btn_enter", new double[]{0.20, 0.55, 0.90, 0.98}, 0.82, "tap", null, false, 2.5),
-            new Rule("选层-确认", "btn_layer", new double[]{0.20, 0.55, 0.90, 0.98}, 0.82, "tap", null, false, 2.5),
-            new Rule("BOSS出现", "boss", new double[]{0.00, 0.00, 1.00, 0.35}, 0.84, "mark", null, false, 5.0)
+            new Rule("弹窗确认", "dlg_ok", new double[]{0.10, 0.25, 0.90, 0.85}, 0.72, "tap", null, false, 1.2),
+            new Rule("结算-再次挑战", "btn_again", new double[]{0.20, 0.55, 0.90, 0.98}, 0.74, "tap", null, true, 2.0),
+            new Rule("结算-领取", "btn_claim", new double[]{0.20, 0.55, 0.90, 0.98}, 0.74, "tap", null, false, 1.5),
+            new Rule("通关结算", "win", new double[]{0.10, 0.10, 0.90, 0.60}, 0.74, "point", new double[]{0.50, 0.80}, true, 1.5),
+            new Rule("失败结算", "fail", new double[]{0.10, 0.10, 0.90, 0.60}, 0.74, "point", new double[]{0.50, 0.82}, true, 1.5),
+            new Rule("主城-进入秘境", "btn_enter", new double[]{0.20, 0.55, 0.90, 0.98}, 0.72, "tap", null, false, 2.5),
+            new Rule("选层-确认", "btn_layer", new double[]{0.20, 0.55, 0.90, 0.98}, 0.72, "tap", null, false, 2.5),
+            new Rule("BOSS出现", "boss", new double[]{0.00, 0.00, 1.00, 0.35}, 0.76, "mark", null, false, 5.0)
     };
 
     private static final class Gray {
@@ -97,6 +97,7 @@ public class BotEngine implements Runnable {
         final int scale;
         final int W;
         final long[] s1, s2;
+        double lastBest = -2; // 最近一次 match 的最高分，用于诊断
 
         Matcher(Gray src, int scale) {
             this.src = src;
@@ -173,6 +174,7 @@ public class BotEngine implements Runnable {
                     }
                 }
             }
+            lastBest = best;
             if (best < threshold) return null;
             Hit h = new Hit();
             h.score = best;
@@ -201,6 +203,17 @@ public class BotEngine implements Runnable {
             return;
         }
         BotService.log("root 已授权。3 秒后开始，请切到游戏界面。");
+        StringBuilder missing = new StringBuilder();
+        String[] need = {"btn_enter", "btn_layer", "btn_again"};
+        for (String n : need) {
+            if (!new File(tplDir, n + ".png").exists()) {
+                if (missing.length() > 0) missing.append(' ');
+                missing.append(n);
+            }
+        }
+        if (missing.length() > 0) {
+            BotService.log("注意：缺少模板 " + missing + "，循环会不完整，请补抓");
+        }
         sleep(3000);
 
         int runs = 0;
@@ -246,6 +259,7 @@ public class BotEngine implements Runnable {
             Gray src = Gray.from(bmp, SCALE);
             Matcher matcher = new Matcher(src, SCALE);
             boolean fired = false;
+            StringBuilder diag = new StringBuilder();
             for (Rule r : rules) {
                 File tf = new File(tplDir, r.tpl + ".png");
                 if (!tf.exists()) continue;
@@ -253,6 +267,8 @@ public class BotEngine implements Runnable {
                 if (tb == null) continue;
                 Gray t = Gray.from(tb, SCALE);
                 Hit hit = matcher.match(t, r.roi, r.threshold);
+                if (diag.length() > 0) diag.append(' ');
+                diag.append(r.tpl).append('=').append(String.format(Locale.US, "%.2f", matcher.lastBest));
                 if (hit == null) continue;
                 BotService.log("命中 " + r.name + " score=" + String.format(Locale.US, "%.3f", hit.score));
                 if ("tap".equals(r.action)) {
@@ -277,6 +293,7 @@ public class BotEngine implements Runnable {
             if (System.currentTimeMillis() > nextBeat) {
                 double min = (System.currentTimeMillis() - start) / 60000.0;
                 BotService.log("心跳 | " + String.format(Locale.US, "%.1f", min) + " 分钟 | " + runs + " 轮");
+                BotService.log("候选分 " + (diag.length() > 0 ? diag.toString() : "无模板"));
                 nextBeat = System.currentTimeMillis() + 30000;
             }
         }

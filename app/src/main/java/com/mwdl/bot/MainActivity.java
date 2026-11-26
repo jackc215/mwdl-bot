@@ -148,13 +148,22 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 100);
                 }
                 BotService.clearLog();
+                // 关掉悬浮抓图窗，避免遮挡游戏、也避免两个前台服务互相干扰
+                stopService(new Intent(MainActivity.this, CaptureService.class));
                 Intent i = new Intent(MainActivity.this, BotService.class);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(i);
                 } else {
                     startService(i);
                 }
-                Toast.makeText(MainActivity.this, "已启动，请切到游戏界面", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "已启动，3 秒后自动切到游戏", Toast.LENGTH_SHORT).show();
+                // 脚本有 3 秒启动缓冲，这里也延迟 3 秒退到后台，直接把游戏露出来
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        moveTaskToBack(true);
+                    }
+                }, 3000);
             }
         });
 
