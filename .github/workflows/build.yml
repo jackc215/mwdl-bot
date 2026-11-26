@@ -24,11 +24,23 @@ jobs:
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.7'
 
       - name: Assemble debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle wrapper --gradle-version 8.7 --no-daemon 2>&1 | tee wrapper.log
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          for f in wrapper.log build.log; do
+            if [ -f "$f" ]; then
+              grep -iE 'error:|FAILURE:|What went wrong|Execution failed|Caused by:|Could not|unable to|A problem occurred|not found|requires|incompatible' "$f" | head -40 | while IFS= read -r line; do
+                echo "::error::${line}"
+              done
+            fi
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
