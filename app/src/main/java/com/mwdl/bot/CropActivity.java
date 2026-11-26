@@ -1,6 +1,7 @@
 package com.mwdl.bot;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -30,6 +31,13 @@ public class CropActivity extends Activity {
                 saveCrop();
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        // 框选结束（保存或取消）后，让悬浮抓图按钮重新出现，方便连续抓多个模板
+        sendBroadcast(new Intent(CaptureService.ACTION_DONE));
+        super.onDestroy();
     }
 
     /** 采样计算灰度方差，用于判断模板是否含足够图案信息。 */

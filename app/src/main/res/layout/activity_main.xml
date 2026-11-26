@@ -112,7 +112,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="用法：打开游戏停在目标界面 → 输入模板名 → 抓模板 → 拖框选按钮 → 保存。至少做 btn_enter / btn_layer / btn_again，再切回游戏点开始。"
+        android:text="抓模板新流程：输入模板名 → 点抓模板（本应用自动退到后台）→ 切到游戏停在目标界面 → 点悬浮「抓图」→ 拖框选按钮 → 保存。悬浮窗点「×」关闭。至少做 btn_enter / btn_layer / btn_again，再点开始。"
         android:textSize="12sp"
         android:textColor="#555555"
         android:paddingTop="6dp"

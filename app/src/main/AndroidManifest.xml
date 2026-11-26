@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="true"
@@ -20,6 +21,7 @@
         <activity android:name=".CropActivity" android:exported="false" />
 
         <service android:name=".BotService" android:exported="false" />
+        <service android:name=".CaptureService" android:exported="false" />
     </application>
 
 </manifest>

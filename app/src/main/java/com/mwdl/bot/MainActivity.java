@@ -6,10 +6,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -83,27 +85,55 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "先输入模板名", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                Toast.makeText(MainActivity.this, "抓图中…", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "正在准备悬浮抓图…", Toast.LENGTH_SHORT).show();
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        RootShell sh = new RootShell();
-                        if (sh.init()) {
-                            File cap = new File(getFilesDir(), "cap.png");
-                            String path = cap.getAbsolutePath();
-                            sh.exec("screencap -p " + path + " && chmod 0644 " + path);
+                        // 有 root 就静默授予悬浮窗权限，省去手动跳设置页
+                        if (!Settings.canDrawOverlays(MainActivity.this)) {
+                            RootShell sh = new RootShell();
+                            if (sh.init()) {
+                                sh.exec("pm grant " + getPackageName()
+                                        + " android.permission.SYSTEM_ALERT_WINDOW");
+                            }
+                            sh.close();
                         }
-                        sh.close();
+                        final boolean ok = Settings.canDrawOverlays(MainActivity.this);
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                Intent i = new Intent(MainActivity.this, CropActivity.class);
+                                if (!ok) {
+                                    Toast.makeText(MainActivity.this,
+                                            "请允许「显示在其他应用上层」，然后重试",
+                                            Toast.LENGTH_LONG).show();
+                                    Intent pi = new Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:" + getPackageName()));
+                                    startActivity(pi);
+                                    return;
+                                }
+                                getSharedPreferences("cfg", Context.MODE_PRIVATE)
+                                        .edit().putString("tplName", name).apply();
+                                Intent i = new Intent(MainActivity.this, CaptureService.class);
                                 i.putExtra("name", name);
-                                startActivity(i);
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    startForegroundService(i);
+                                } else {
+                                    startService(i);
+                                }
+                                Toast.makeText(MainActivity.this,
+                                        "请切到游戏，点悬浮「抓图」按钮", Toast.LENGTH_LONG).show();
+                                // 给 Toast 显示时间，再自动退到后台
+                                handler.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        moveTaskToBack(true);
+                                    }
+                                }, 900);
                             }
                         });
                     }
-                }).start();
+                }, "mwdl-prepare-capture").start();
             }
         });
 
