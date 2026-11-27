@@ -20,7 +20,6 @@ public class BotEngine implements Runnable {
     private final File tplDir;
     private final RootShell shell = new RootShell();
     private volatile boolean running = true;
-    private boolean motionOk = true;
 
     private static final class Rule {
         final String name;
@@ -45,15 +44,16 @@ public class BotEngine implements Runnable {
         }
     }
 
+    /**
+     * 秘境是全自动战斗、打完自动回主城，没有结算按钮。
+     * 循环只有两步：主城点 btn_gateway -> 选层点 btn_enter -> 自动战斗 -> 回主城。
+     * dlg_ok 负责关掉挂机奖励/恭喜获得等弹窗。
+     * 因此不再需要摇杆走位（走位反而会误触背包/技能）。
+     */
     private final Rule[] rules = {
-            new Rule("弹窗确认", "dlg_ok", new double[]{0.10, 0.25, 0.90, 0.85}, 0.72, "tap", null, false, 1.2),
-            new Rule("结算-再次挑战", "btn_again", new double[]{0.20, 0.55, 0.90, 0.98}, 0.74, "tap", null, true, 2.0),
-            new Rule("结算-领取", "btn_claim", new double[]{0.20, 0.55, 0.90, 0.98}, 0.74, "tap", null, false, 1.5),
-            new Rule("通关结算", "win", new double[]{0.10, 0.10, 0.90, 0.60}, 0.74, "point", new double[]{0.50, 0.80}, true, 1.5),
-            new Rule("失败结算", "fail", new double[]{0.10, 0.10, 0.90, 0.60}, 0.74, "point", new double[]{0.50, 0.82}, true, 1.5),
-            new Rule("主城-进入秘境", "btn_enter", new double[]{0.20, 0.55, 0.90, 0.98}, 0.72, "tap", null, false, 2.5),
-            new Rule("选层-确认", "btn_layer", new double[]{0.20, 0.55, 0.90, 0.98}, 0.72, "tap", null, false, 2.5),
-            new Rule("BOSS出现", "boss", new double[]{0.00, 0.00, 1.00, 0.35}, 0.76, "mark", null, false, 5.0)
+            new Rule("弹窗确认", "dlg_ok", new double[]{0.10, 0.20, 0.90, 0.90}, 0.72, "tap", null, false, 1.5),
+            new Rule("主城-源初秘境入口", "btn_gateway", new double[]{0.70, 0.55, 1.00, 0.82}, 0.70, "tap", null, false, 2.5),
+            new Rule("选层-进入秘境", "btn_enter", new double[]{0.20, 0.75, 0.80, 0.92}, 0.70, "tap", null, true, 3.0)
     };
 
     private static final class Gray {
@@ -204,7 +204,7 @@ public class BotEngine implements Runnable {
         }
         BotService.log("root 已授权。3 秒后开始，请切到游戏界面。");
         StringBuilder missing = new StringBuilder();
-        String[] need = {"btn_enter", "btn_layer", "btn_again"};
+        String[] need = {"btn_gateway", "btn_enter"};
         for (String n : need) {
             if (!new File(tplDir, n + ".png").exists()) {
                 if (missing.length() > 0) missing.append(' ');
@@ -212,8 +212,9 @@ public class BotEngine implements Runnable {
             }
         }
         if (missing.length() > 0) {
-            BotService.log("注意：缺少模板 " + missing + "，循环会不完整，请补抓");
+            BotService.log("注意：缺少必需模板 " + missing + "，请先用悬浮抓图补抓");
         }
+        BotService.log("流程：主城点源初秘境 -> 选层点进入秘境 -> 自动战斗 -> 回主城循环");
         sleep(3000);
 
         int runs = 0;
@@ -287,7 +288,10 @@ public class BotEngine implements Runnable {
                 sleep((long) (r.cooldown * 1000 * (0.9 + Math.random() * 0.25)));
                 break;
             }
-            if (!fired) joystick(p, bmp.getWidth(), bmp.getHeight());
+            if (!fired) {
+                // 战斗中无需任何操作（秘境全自动）。只静默等待，避免误触背包/放弃。
+                sleep(1500);
+            }
             bmp.recycle();
 
             if (System.currentTimeMillis() > nextBeat) {
@@ -299,51 +303,6 @@ public class BotEngine implements Runnable {
         }
         shell.close();
         BotService.log("脚本已停止");
-    }
-
-    private void joystick(SharedPreferences p, int w, int h) {
-        double jx = parseDouble(p.getString("jx", "0.20"), 0.20);
-        double jy = parseDouble(p.getString("jy", "0.78"), 0.78);
-        int cx = (int) (jx * w), cy = (int) (jy * h);
-        int r = (int) (0.09 * Math.min(w, h) * (0.85 + Math.random() * 0.15));
-
-        double[][] dirs = {{1, 0}, {0.85, -0.45}, {0.85, 0.45}, {0.25, 0.9}, {0.25, -0.9}, {-1, 0}};
-        int[] weights = {6, 2, 2, 1, 1, 1};
-        int total = 0;
-        for (int x : weights) total += x;
-        int pick = (int) (Math.random() * total);
-        int idx = 0;
-        for (int i = 0; i < weights.length; i++) {
-            pick -= weights[i];
-            if (pick < 0) {
-                idx = i;
-                break;
-            }
-        }
-        double dx = dirs[idx][0], dy = dirs[idx][1];
-        double norm = Math.sqrt(dx * dx + dy * dy);
-        int tx = (int) (cx + r * dx / norm + (Math.random() * 8 - 4));
-        int ty = (int) (cy + r * dy / norm + (Math.random() * 8 - 4));
-
-        if (motionOk) {
-            StringBuilder cmd = new StringBuilder("input motionevent DOWN ").append(cx).append(' ').append(cy);
-            for (int i = 1; i <= 4; i++) {
-                double f = i / 4.0;
-                cmd.append("; sleep 0.2; input motionevent MOVE ")
-                        .append((int) (cx + (tx - cx) * f)).append(' ')
-                        .append((int) (cy + (ty - cy) * f));
-            }
-            cmd.append("; input motionevent UP ").append(tx).append(' ').append(ty);
-            String out = shell.exec(cmd.toString()).toLowerCase(Locale.US);
-            if (out.contains("usage") || out.contains("unknown")) {
-                motionOk = false;
-                BotService.log("motionevent 不可用，改用 swipe");
-            }
-        } else {
-            int hold = 900 + (int) (Math.random() * 900);
-            shell.exec("input swipe " + cx + " " + cy + " " + tx + " " + ty + " " + hold);
-        }
-        sleep(80 + (int) (Math.random() * 180));
     }
 
     private static int parseInt(String s, int def) {
